@@ -2,6 +2,10 @@
 
 A production-grade, enterprise-level Multi-Tenant Learning Management System (LMS) built with Next.js 15, NestJS, PostgreSQL, and Prisma.
 
+[![CI](https://github.com/YOUR_USERNAME/lms-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR_USERNAME/lms-platform/actions/workflows/ci.yml)
+
+**[🚀 Live Demo](https://your-vercel-url.vercel.app)** | **[📚 API Docs](https://your-render-url.onrender.com/docs)** | **[📖 Deploy Guide](./DEPLOY.md)**
+
 ## Architecture
 
 - **Frontend**: Next.js 15 + React 19 + TypeScript + Tailwind CSS + shadcn/ui
@@ -143,12 +147,12 @@ The frontend will be available at `http://localhost:3000`.
 
 ## Next Steps
 
-Remaining phases to implement:
+- **Deployment**: See [`DEPLOY.md`](./DEPLOY.md) for a step-by-step guide to deploy on Vercel + Render + Neon.
 - Phase 4: Design System (component documentation & Storybook)
 - Phase 7: Advanced Features (AI assistant, analytics engine)
 - Phase 8: Security Hardening (automated tests for isolation)
 - Phase 9: Testing (unit, integration, E2E)
-- Phase 10: Deployment (Docker, CI/CD, monitoring)
+- Phase 10: Monitoring (logging, alerting, dashboards)
 
 ## License
 
