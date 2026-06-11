@@ -2,7 +2,7 @@
 
 A production-grade, enterprise-level Multi-Tenant Learning Management System (LMS) built with Next.js 15, NestJS, PostgreSQL, and Prisma.
 
-[![CI](https://github.com/YOUR_USERNAME/lms-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR_USERNAME/lms-platform/actions/workflows/ci.yml)
+[![CI](https://github.com/princetonenos/lms-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/princetonenos/lms-platform/actions/workflows/ci.yml)
 
 **[🚀 Live Demo](https://your-vercel-url.vercel.app)** | **[📚 API Docs](https://your-render-url.onrender.com/docs)** | **[📖 Deploy Guide](./DEPLOY.md)**
 
