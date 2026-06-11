@@ -19,14 +19,14 @@ This guide walks you through deploying the LMS to a live demo using **free-tier*
 1. Go to [github.com/new](https://github.com/new)
 2. Name it `lms-platform` (or whatever you prefer)
 3. **Do NOT** initialize with README, .gitignore, or license (we already have those)
-4. Copy the remote URL (e.g., `https://github.com/YOUR_princetonenos/lms-platform.git`)
+4. Copy the remote URL (e.g., `https://github.com/princetonenos/lms-platform.git`)
 
 ### Step 2: Link Local Repo to GitHub
 
 ```bash
 cd "learn online"
 git branch -M main
-git remote add origin https://github.com/YOUR_USERNAME/lms-platform.git
+git remote add origin https://github.com/princetonenos/lms-platform.git
 git push -u origin main
 ```
 
