@@ -1,0 +1,2039 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+  output          = "../node_modules/.prisma/client"
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [pgcrypto, uuid_ossp(map: "uuid-ossp"), citext(map: "citext"), pg_trgm(map: "pg_trgm")]
+  schemas    = ["public", "auth", "core", "academic", "learning", "assessment", "attendance", "communication", "finance", "audit"]
+}
+
+// ============================================================
+// ENUMS
+// ============================================================
+
+enum UserStatus {
+  active
+  inactive
+  suspended
+  pending_verification
+
+  @@map("user_status")
+  @@schema("public")
+}
+
+enum UserGender {
+  male
+  female
+  other
+  prefer_not_to_say
+
+  @@map("user_gender")
+  @@schema("public")
+}
+
+enum InstitutionStatus {
+  active
+  trial
+  suspended
+  cancelled
+
+  @@map("institution_status")
+  @@schema("public")
+}
+
+enum SubscriptionTier {
+  free
+  basic
+  premium
+  enterprise
+
+  @@map("subscription_tier")
+  @@schema("public")
+}
+
+enum AcademicTermType {
+  semester
+  trimester
+  quarter
+  custom
+
+  @@map("academic_term_type")
+  @@schema("public")
+}
+
+enum AttendanceStatus {
+  present
+  absent
+  late
+  excused
+  half_day
+
+  @@map("attendance_status")
+  @@schema("public")
+}
+
+enum EnrollmentStatus {
+  enrolled
+  completed
+  dropped
+  transferred
+
+  @@map("enrollment_status")
+  @@schema("public")
+}
+
+enum CourseStatus {
+  draft
+  published
+  archived
+
+  @@map("course_status")
+  @@schema("public")
+}
+
+enum AssignmentStatus {
+  draft
+  published
+  closed
+
+  @@map("assignment_status")
+  @@schema("public")
+}
+
+enum SubmissionStatus {
+  not_submitted
+  submitted
+  late
+  graded
+  returned
+
+  @@map("submission_status")
+  @@schema("public")
+}
+
+enum QuestionType {
+  multiple_choice
+  true_false
+  short_answer
+  essay
+  matching
+  fill_blank
+
+  @@map("question_type")
+  @@schema("public")
+}
+
+enum AnnouncementPriority {
+  low
+  normal
+  high
+  urgent
+
+  @@map("announcement_priority")
+  @@schema("public")
+}
+
+enum AnnouncementAudience {
+  all
+  teachers
+  students
+  parents
+  class
+  stream
+
+  @@map("announcement_audience")
+  @@schema("public")
+}
+
+enum InvoiceStatus {
+  draft
+  sent
+  paid
+  partial
+  overdue
+  cancelled
+
+  @@map("invoice_status")
+  @@schema("public")
+}
+
+enum PaymentMethod {
+  cash
+  bank_transfer
+  card
+  mobile_money
+  cheque
+  other
+
+  @@map("payment_method")
+  @@schema("public")
+}
+
+enum PaymentStatus {
+  pending
+  completed
+  failed
+  refunded
+
+  @@map("payment_status")
+  @@schema("public")
+}
+
+enum LessonProgressStatus {
+  not_started
+  in_progress
+  completed
+
+  @@map("lesson_progress_status")
+  @@schema("public")
+}
+
+// ============================================================
+// AUTH SCHEMA
+// ============================================================
+
+model User {
+  id                   String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email                String    @unique(map: "uq_users_email") @db.Citext
+  password_hash         String? @db.VarChar(255)
+  status               UserStatus @default(pending_verification)
+  email_verified        Boolean   @default(false)
+  email_verified_at      DateTime? @db.Timestamptz()
+  mfa_enabled           Boolean   @default(false)
+  mfa_secret            String? @db.VarChar(255)
+  mfa_backup_codes       String? @db.VarChar(500)
+  last_login_at          DateTime? @db.Timestamptz()
+  last_login_ip          String? @db.Inet
+  failed_login_attempts  Int       @default(0)
+  locked_until          DateTime? @db.Timestamptz()
+  reset_token           String? @db.VarChar(255)
+  reset_token_expires_at  DateTime? @db.Timestamptz()
+  invitation_token      String? @unique(map: "uq_users_invitation_token") @db.VarChar(255)
+  invitation_expires_at  DateTime? @db.Timestamptz()
+  oauth_provider        String? @db.VarChar(50)
+  oauth_id              String? @db.VarChar(255)
+  created_at            DateTime  @default(now()) @db.Timestamptz()
+  updated_at            DateTime  @updatedAt @db.Timestamptz()
+  deleted_at            DateTime? @db.Timestamptz()
+
+  // Relations
+  profile           UserProfile?
+  refreshTokens     RefreshToken[]
+  userRoles         UserRole[]        @relation("UserRoleUser")
+  assignedRoles     UserRole[]        @relation("UserRoleAssigner")
+  invitationsSent   Invitation[]     @relation("InvitationInviter")
+  invitationsAccepted Invitation[]    @relation("InvitationAcceptor")
+  institutionsCreated Institution[]   @relation("InstitutionCreator")
+  announcementsCreated Announcement[]  @relation("AnnouncementCreator")
+  forumsCreated     Forum[]           @relation("ForumCreator")
+  threadsCreated    ForumThread[]     @relation("ThreadCreator")
+  repliesCreated    ForumReply[]      @relation("ReplyCreator")
+  messagesSent      Message[]         @relation("MessageSender")
+  messagesReceived  Message[]         @relation("MessageRecipient")
+  coursesTaught     Course[]          @relation("CourseTeacher")
+  classSubjects     ClassSubject[]    @relation("ClassSubjectTeacher")
+  timetables        Timetable[]       @relation("TimetableTeacher")
+  enrollmentsBy     Enrollment[]      @relation("EnrollmentEnroller")
+  modulesCreated    Module[]          @relation("ModuleCreator")
+  lessonsCreated    Lesson[]          @relation("LessonCreator")
+  resourcesUploaded Resource[]        @relation("ResourceUploader")
+  assignmentsCreated Assignment[]      @relation("AssignmentCreator")
+  quizzesCreated    Quiz[]            @relation("QuizCreator")
+  questionsCreated  Question[]          @relation("QuestionCreator")
+  submissionsGraded Submission[]        @relation("SubmissionGrader")
+  gradesGiven       Grade[]           @relation("GradeTeacher")
+  attendanceMarked  Attendance[]        @relation("AttendanceMarker")
+  attendanceRecords Attendance[]        @relation("AttendanceStudent")
+  enrollments       Enrollment[]      @relation("EnrollmentStudent")
+  lessonProgress    LessonProgress[]  @relation("LessonProgressStudent")
+  submissions       Submission[]      @relation("SubmissionStudent")
+  grades            Grade[]           @relation("GradeStudent")
+  attendanceSummaries AttendanceSummary[] @relation("AttendanceSummaryStudent")
+  announcementReads AnnouncementRead[] @relation("AnnouncementReadUser")
+  invoices          Invoice[]         @relation("InvoiceStudent")
+  payments          Payment[]         @relation("PaymentStudent")
+  feeStructuresCreated FeeStructure[] @relation("FeeStructureCreator")
+  invoicesCreated   Invoice[]         @relation("InvoiceCreator")
+  paymentsRecorded  Payment[]         @relation("PaymentRecorder")
+  holidayCreated    Holiday[]         @relation("HolidayCreator")
+  rubricsCreated    Rubric[]          @relation("RubricCreator")
+  activityLogs      ActivityLog[]
+  auditTrails       AuditTrail[]
+  teacherProfile    Teacher?
+  studentProfile    Student?
+  parentProfile     Parent?
+  examResults       ExamResult[]
+  quizAttempts      QuizAttempt[]
+  assignmentSubmissions AssignmentSubmission[]
+  attendanceSessionsLed AttendanceSession[]
+  attendanceRecordsAsStudent AttendanceRecord[]
+  feeAssignments    FeeAssignment[]
+  discussionsCreated Discussion[]
+  discussionRepliesCreated DiscussionReply[]
+
+  @@index([email])
+  @@index([status])
+  @@index([oauth_provider, oauth_id])
+  @@index([deleted_at])
+  @@map("users")
+  @@schema("auth")
+}
+
+model RefreshToken {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id      String @db.Uuid
+  token_hash   String    @unique(map: "uq_refresh_token_hash") @db.VarChar(255)
+  device_info  String? @db.VarChar(500)
+  ip_address   String? @db.Inet
+  expires_at   DateTime @db.Timestamptz()
+  revoked_at   DateTime? @db.Timestamptz()
+  created_at   DateTime  @default(now()) @db.Timestamptz()
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id])
+  @@index([expires_at])
+  @@map("refresh_tokens")
+  @@schema("auth")
+}
+
+// ============================================================
+// CORE SCHEMA
+// ============================================================
+
+model Institution {
+  id                 String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug               String             @unique(map: "uq_institutions_slug") @db.VarChar(100)
+  name               String             @db.VarChar(255)
+  description        String?            @db.Text
+  status             InstitutionStatus  @default(trial)
+  subscription_tier   SubscriptionTier   @default(free)
+  subscription_status String             @default("trial") @db.VarChar(50)
+  trial_ends_at        DateTime? @db.Timestamptz()
+  settings           Json               @default("{}")
+  branding           Json               @default("{}")
+  storage_quota_mb     BigInt             @default(5120)
+  storage_used_mb      BigInt             @default(0)
+  user_quota          Int                @default(50)
+  max_teachers        Int?
+  max_students        Int?
+  max_classes         Int?
+  billing_email       String? @db.Citext
+  billing_address     Json?
+  tax_id              String? @db.VarChar(100)
+  domain_custom       String?            @unique(map: "uq_institutions_domain") @db.VarChar(255)
+  domain_verified     Boolean            @default(false)
+  created_by          String? @db.Uuid
+  created_at          DateTime           @default(now()) @db.Timestamptz()
+  updated_at          DateTime           @updatedAt @db.Timestamptz()
+  deleted_at          DateTime? @db.Timestamptz()
+
+  // Relations
+  creator          User?              @relation("InstitutionCreator", fields: [created_by], references: [id])
+  roles            Role[]
+  userRoles        UserRole[]
+  invitations      Invitation[]
+  academicYears    AcademicYear[]
+  terms            Term[]
+  classes          Class[]
+  streams          Stream[]
+  subjects         Subject[]
+  classSubjects    ClassSubject[]
+  timetables       Timetable[]
+  holidays         Holiday[]
+  courses          Course[]
+  enrollments      Enrollment[]
+  modules          Module[]
+  lessons          Lesson[]
+  resources        Resource[]
+  lessonProgress   LessonProgress[]
+  assignments      Assignment[]
+  quizzes          Quiz[]
+  questions        Question[]
+  submissions      Submission[]
+  grades           Grade[]
+  rubrics          Rubric[]
+  attendance       Attendance[]
+  attendanceSummaries AttendanceSummary[]
+  announcements    Announcement[]
+  announcementReads AnnouncementRead[]
+  forums           Forum[]
+  forumThreads     ForumThread[]
+  forumReplies     ForumReply[]
+  messages         Message[]
+  feeStructures    FeeStructure[]
+  invoices         Invoice[]
+  payments         Payment[]
+  activityLogs     ActivityLog[]
+  auditTrails      AuditTrail[]
+  teachers         Teacher[]
+  students         Student[]
+  parents          Parent[]
+  parentLinks      ParentStudentLink[]
+  teacherClasses   TeacherClass[]
+  teacherSubjects  TeacherSubject[]
+  exams            Exam[]
+  examTypes        ExamType[]
+  examSchedules    ExamSchedule[]
+  examResults      ExamResult[]
+  quizAttempts     QuizAttempt[]
+  quizResponses    QuizResponse[]
+  gradingScales    GradingScale[]
+  assignmentSubmissions AssignmentSubmission[]
+  attendanceSessions AttendanceSession[]
+  attendanceRecords  AttendanceRecord[]
+  feeItems         FeeItem[]
+  feeAssignments   FeeAssignment[]
+  discussions      Discussion[]
+  discussionReplies DiscussionReply[]
+
+  @@index([status])
+  @@index([subscription_tier])
+  @@index([deleted_at])
+  @@map("institutions")
+  @@schema("core")
+}
+
+model UserProfile {
+  id                String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id            String     @unique(map: "uq_profiles_user") @db.Uuid
+  first_name         String @db.VarChar(100)
+  last_name          String @db.VarChar(100)
+  avatar_url         String? @db.VarChar(500)
+  phone             String?    @db.VarChar(30)
+  gender            UserGender?
+  date_of_birth       DateTime? @db.Date
+  address           Json?
+  timezone          String     @default("UTC") @db.VarChar(50)
+  locale            String     @default("en") @db.VarChar(10)
+  preferences       Json       @default("{}")
+  emergency_contact  Json?
+  bio               String?    @db.Text
+  created_at         DateTime   @default(now()) @db.Timestamptz()
+  updated_at         DateTime   @updatedAt @db.Timestamptz()
+  deleted_at         DateTime? @db.Timestamptz()
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@map("user_profiles")
+  @@schema("core")
+}
+
+model Role {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id    String? @db.Uuid
+  name        String    @db.VarChar(100)
+  description String?   @db.Text
+  is_system    Boolean   @default(false)
+  system_key   String? @db.VarChar(50)
+  permissions Json      @default("[]")
+  created_at   DateTime  @default(now()) @db.Timestamptz()
+  updated_at   DateTime  @updatedAt @db.Timestamptz()
+  deleted_at   DateTime? @db.Timestamptz()
+
+  institution Institution? @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  userRoles   UserRole[]
+  invitations Invitation[]
+
+  @@unique([tenant_id, name], map: "uq_roles_tenant_name")
+  @@index([tenant_id])
+  @@index([system_key])
+  @@map("roles")
+  @@schema("core")
+}
+
+model UserRole {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id     String @db.Uuid
+  tenant_id   String @db.Uuid
+  role_id     String @db.Uuid
+  assigned_by String? @db.Uuid
+  assigned_at DateTime  @default(now()) @db.Timestamptz()
+  expires_at  DateTime? @db.Timestamptz()
+  is_primary  Boolean   @default(false)
+  created_at  DateTime  @default(now()) @db.Timestamptz()
+
+  user     User        @relation("UserRoleUser", fields: [user_id], references: [id], onDelete: Cascade)
+  tenant   Institution @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  role     Role        @relation(fields: [role_id], references: [id], onDelete: Restrict)
+  assigner User?       @relation("UserRoleAssigner", fields: [assigned_by], references: [id], onDelete: SetNull)
+
+  @@unique([user_id, tenant_id, role_id], map: "uq_user_tenant_role")
+  @@index([user_id])
+  @@index([tenant_id])
+  @@index([user_id, tenant_id])
+  @@map("user_roles")
+  @@schema("core")
+}
+
+model Invitation {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id    String @db.Uuid
+  email       String    @db.Citext
+  role_id      String @db.Uuid
+  invited_by   String @db.Uuid
+  token       String    @unique(map: "uq_invitations_token") @db.VarChar(255)
+  expires_at   DateTime @db.Timestamptz()
+  accepted_at  DateTime? @db.Timestamptz()
+  accepted_by  String? @db.Uuid
+  metadata    Json      @default("{}")
+  created_at   DateTime  @default(now()) @db.Timestamptz()
+
+  tenant     Institution @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  role       Role        @relation(fields: [role_id], references: [id], onDelete: Restrict)
+  inviter    User        @relation("InvitationInviter", fields: [invited_by], references: [id], onDelete: Cascade)
+  acceptor   User?       @relation("InvitationAcceptor", fields: [accepted_by], references: [id], onDelete: SetNull)
+
+  @@index([tenant_id])
+  @@index([email])
+  @@map("invitations")
+  @@schema("core")
+}
+
+// ============================================================
+// ACADEMIC SCHEMA
+// ============================================================
+
+model AcademicYear {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id    String @db.Uuid
+  name        String    @db.VarChar(100)
+  start_date   DateTime @db.Date
+  end_date     DateTime @db.Date
+  is_current   Boolean   @default(false)
+  status      String    @default("active") @db.VarChar(20)
+  created_by   String? @db.Uuid
+  created_at   DateTime  @default(now()) @db.Timestamptz()
+  updated_at   DateTime  @updatedAt @db.Timestamptz()
+  deleted_at   DateTime? @db.Timestamptz()
+
+  institution Institution @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  terms       Term[]
+  classes     Class[]
+  courses     Course[]
+  timetables  Timetable[]
+  feeStructures FeeStructure[]
+  attendance  Attendance[]
+  attendanceSummaries AttendanceSummary[]
+  grades      Grade[]
+  exams       Exam[]
+
+  @@unique([tenant_id, name], map: "uq_academic_years_tenant_name")
+  @@index([tenant_id])
+  @@index([tenant_id, is_current])
+  @@map("academic_years")
+  @@schema("academic")
+}
+
+model Term {
+  id          String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id    String @db.Uuid
+  year_id      String @db.Uuid
+  name        String           @db.VarChar(100)
+  type        AcademicTermType @default(semester)
+  start_date   DateTime @db.Date
+  end_date     DateTime @db.Date
+  is_current   Boolean          @default(false)
+  weight      Decimal          @default(1.00) @db.Decimal(3, 2)
+  created_by   String? @db.Uuid
+  created_at   DateTime         @default(now()) @db.Timestamptz()
+  updated_at   DateTime         @updatedAt @db.Timestamptz()
+  deleted_at   DateTime? @db.Timestamptz()
+
+  institution Institution @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  year    AcademicYear @relation(fields: [year_id], references: [id], onDelete: Cascade)
+  timetables Timetable[]
+  grades  Grade[]
+  attendanceSummaries AttendanceSummary[]
+  exams       Exam[]
+
+  @@unique([year_id, name], map: "uq_terms_year_name")
+  @@index([year_id])
+  @@index([tenant_id])
+  @@map("terms")
+  @@schema("academic")
+}
+
+model Class {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id    String @db.Uuid
+  year_id      String @db.Uuid
+  name        String    @db.VarChar(100)
+  level       Int?
+  capacity    Int?
+  room        String?   @db.VarChar(50)
+  created_by   String? @db.Uuid
+  created_at   DateTime  @default(now()) @db.Timestamptz()
+  updated_at   DateTime  @updatedAt @db.Timestamptz()
+  deleted_at   DateTime? @db.Timestamptz()
+
+  institution  Institution  @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  year         AcademicYear @relation(fields: [year_id], references: [id], onDelete: Cascade)
+  streams      Stream[]
+  classSubjects ClassSubject[]
+  courses      Course[]
+  timetables   Timetable[]
+  enrollments  Enrollment[]
+  grades       Grade[]
+  attendance   Attendance[]
+  attendanceSummaries AttendanceSummary[]
+  feeStructures FeeStructure[]
+  examSchedules  ExamSchedule[]
+  teacherClasses TeacherClass[]
+  students       Student[]
+  attendanceSessions AttendanceSession[]
+  discussions    Discussion[]
+
+  @@unique([tenant_id, name], map: "uq_classes_tenant_name")
+  @@index([tenant_id])
+  @@index([year_id])
+  @@map("classes")
+  @@schema("academic")
+}
+
+model Stream {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id    String @db.Uuid
+  class_id     String @db.Uuid
+  name        String    @db.VarChar(100)
+  capacity    Int?
+  created_by   String? @db.Uuid
+  created_at   DateTime  @default(now()) @db.Timestamptz()
+  updated_at   DateTime  @updatedAt @db.Timestamptz()
+  deleted_at   DateTime? @db.Timestamptz()
+
+  class        Class          @relation(fields: [class_id], references: [id], onDelete: Cascade)
+  institution  Institution    @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  classSubjects ClassSubject[]
+  courses      Course[]
+  timetables   Timetable[]
+  enrollments  Enrollment[]
+  grades       Grade[]
+  attendance   Attendance[]
+  attendanceSummaries AttendanceSummary[]
+  feeStructures FeeStructure[]
+  students       Student[]
+  attendanceSessions AttendanceSession[]
+
+  @@unique([class_id, name], map: "uq_streams_class_name")
+  @@index([class_id])
+  @@index([tenant_id])
+  @@map("streams")
+  @@schema("academic")
+}
+
+model Subject {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id    String @db.Uuid
+  name        String    @db.VarChar(100)
+  code        String?   @db.VarChar(20)
+  category    String?   @db.VarChar(50)
+  description String?   @db.Text
+  color       String?   @default("#2563EB") @db.VarChar(7)
+  icon        String?   @db.VarChar(50)
+  is_active    Boolean   @default(true)
+  created_by   String? @db.Uuid
+  created_at   DateTime  @default(now()) @db.Timestamptz()
+  updated_at   DateTime  @updatedAt @db.Timestamptz()
+  deleted_at   DateTime? @db.Timestamptz()
+
+  institution  Institution  @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  classSubjects ClassSubject[]
+  courses      Course[]
+  timetables   Timetable[]
+  grades       Grade[]
+  examSchedules ExamSchedule[]
+  teacherSubjects TeacherSubject[]
+  attendanceSessions AttendanceSession[]
+
+  @@unique([tenant_id, code], map: "uq_subjects_tenant_code")
+  @@index([tenant_id])
+  @@index([tenant_id, is_active])
+  @@map("subjects")
+  @@schema("academic")
+}
+
+model ClassSubject {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id    String @db.Uuid
+  class_id     String @db.Uuid
+  stream_id    String? @db.Uuid
+  subject_id   String @db.Uuid
+  teacher_id   String? @db.Uuid
+  is_optional  Boolean   @default(false)
+  created_by   String? @db.Uuid
+  created_at   DateTime  @default(now()) @db.Timestamptz()
+  updated_at   DateTime  @updatedAt @db.Timestamptz()
+  deleted_at   DateTime? @db.Timestamptz()
+
+  institution Institution @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  class       Class       @relation(fields: [class_id], references: [id], onDelete: Cascade)
+  stream      Stream?     @relation(fields: [stream_id], references: [id], onDelete: Cascade)
+  subject     Subject     @relation(fields: [subject_id], references: [id], onDelete: Cascade)
+  teacher     User?       @relation("ClassSubjectTeacher", fields: [teacher_id], references: [id], onDelete: SetNull)
+
+  @@unique([class_id, stream_id, subject_id], map: "uq_class_subject_stream")
+  @@index([class_id])
+  @@index([teacher_id])
+  @@index([tenant_id])
+  @@map("class_subjects")
+  @@schema("academic")
+}
+
+model Timetable {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id     String @db.Uuid
+  year_id       String @db.Uuid
+  term_id       String? @db.Uuid
+  class_id      String @db.Uuid
+  stream_id     String? @db.Uuid
+  subject_id    String @db.Uuid
+  teacher_id    String? @db.Uuid
+  day_of_week    Int @db.SmallInt
+  start_time    DateTime @db.Time()
+  end_time      DateTime @db.Time()
+  room         String?   @db.VarChar(50)
+  is_recurring  Boolean   @default(true)
+  specific_date DateTime? @db.Date
+  created_by    String? @db.Uuid
+  created_at    DateTime  @default(now()) @db.Timestamptz()
+  updated_at    DateTime  @updatedAt @db.Timestamptz()
+  deleted_at    DateTime? @db.Timestamptz()
+
+  year      AcademicYear @relation(fields: [year_id], references: [id], onDelete: Cascade)
+  term      Term?        @relation(fields: [term_id], references: [id], onDelete: Cascade)
+  class     Class        @relation(fields: [class_id], references: [id], onDelete: Cascade)
+  stream    Stream?      @relation(fields: [stream_id], references: [id], onDelete: Cascade)
+  subject   Subject      @relation(fields: [subject_id], references: [id], onDelete: Cascade)
+  teacher   User?        @relation("TimetableTeacher", fields: [teacher_id], references: [id], onDelete: SetNull)
+  institution Institution @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+
+  @@index([class_id])
+  @@index([teacher_id])
+  @@index([day_of_week])
+  @@index([tenant_id])
+  @@map("timetables")
+  @@schema("academic")
+}
+
+model Holiday {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id    String @db.Uuid
+  name        String    @db.VarChar(100)
+  date        DateTime  @db.Date
+  type        String    @default("holiday") @db.VarChar(20)
+  description String?   @db.Text
+  is_recurring Boolean   @default(false)
+  created_by   String? @db.Uuid
+  created_at   DateTime  @default(now()) @db.Timestamptz()
+  deleted_at   DateTime? @db.Timestamptz()
+
+  institution Institution @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  creator     User?       @relation("HolidayCreator", fields: [created_by], references: [id], onDelete: SetNull)
+
+  @@index([tenant_id, date])
+  @@map("holidays")
+  @@schema("academic")
+}
+
+// ============================================================
+// LEARNING SCHEMA
+// ============================================================
+
+model Course {
+  id           String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id     String @db.Uuid
+  year_id       String @db.Uuid
+  class_id      String @db.Uuid
+  stream_id     String? @db.Uuid
+  subject_id    String @db.Uuid
+  teacher_id    String @db.Uuid
+  title        String       @db.VarChar(255)
+  description  String?      @db.Text
+  status       CourseStatus @default(draft)
+  thumbnail_url String? @db.VarChar(500)
+  syllabus     String?      @db.Text
+  prerequisites Json       @default("[]")
+  settings     Json         @default("{}")
+  created_by    String? @db.Uuid
+  created_at    DateTime     @default(now()) @db.Timestamptz()
+  updated_at    DateTime     @updatedAt @db.Timestamptz()
+  deleted_at    DateTime? @db.Timestamptz()
+
+  institution  Institution  @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  year         AcademicYear @relation(fields: [year_id], references: [id], onDelete: Cascade)
+  class        Class        @relation(fields: [class_id], references: [id], onDelete: Cascade)
+  stream       Stream?      @relation(fields: [stream_id], references: [id], onDelete: Cascade)
+  subject      Subject      @relation(fields: [subject_id], references: [id], onDelete: Cascade)
+  teacher      User         @relation("CourseTeacher", fields: [teacher_id], references: [id], onDelete: Restrict)
+  modules      Module[]
+  enrollments  Enrollment[]
+  resources    Resource[]
+  assignments  Assignment[]
+  quizzes      Quiz[]
+  forums       Forum[]
+  grades       Grade[]
+  discussions  Discussion[]
+
+  @@unique([class_id, stream_id, subject_id, year_id], map: "uq_course_class_stream_subject")
+  @@index([teacher_id])
+  @@index([class_id])
+  @@index([tenant_id, status])
+  @@map("courses")
+  @@schema("learning")
+}
+
+model Enrollment {
+  id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id       String @db.Uuid
+  course_id       String @db.Uuid
+  student_id      String @db.Uuid
+  class_id        String? @db.Uuid
+  stream_id       String? @db.Uuid
+  status         EnrollmentStatus @default(enrolled)
+  enrolled_at     DateTime         @default(now()) @db.Timestamptz()
+  enrolled_by     String? @db.Uuid
+  completed_at    DateTime? @db.Timestamptz()
+  progress_pct    Decimal          @default(0.00) @db.Decimal(5, 2)
+  last_accessed_at DateTime? @db.Timestamptz()
+  created_at      DateTime         @default(now()) @db.Timestamptz()
+  updated_at      DateTime         @updatedAt @db.Timestamptz()
+  deleted_at      DateTime? @db.Timestamptz()
+
+  institution Institution @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  course      Course      @relation(fields: [course_id], references: [id], onDelete: Cascade)
+  student     User        @relation("EnrollmentStudent", fields: [student_id], references: [id], onDelete: Cascade)
+  enroller    User?       @relation("EnrollmentEnroller", fields: [enrolled_by], references: [id], onDelete: SetNull)
+  class       Class?      @relation(fields: [class_id], references: [id], onDelete: Cascade)
+  stream      Stream?     @relation(fields: [stream_id], references: [id], onDelete: Cascade)
+
+  @@unique([course_id, student_id], map: "uq_enrollment_course_student")
+  @@index([course_id])
+  @@index([student_id])
+  @@index([tenant_id])
+  @@map("enrollments")
+  @@schema("learning")
+}
+
+model Module {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id     String @db.Uuid
+  course_id     String @db.Uuid
+  title        String    @db.VarChar(255)
+  description  String?   @db.Text
+  position     Int       @default(0)
+  is_published  Boolean   @default(false)
+  prerequisites Json     @default("[]")
+  created_by    String? @db.Uuid
+  created_at    DateTime  @default(now()) @db.Timestamptz()
+  updated_at    DateTime  @updatedAt @db.Timestamptz()
+  deleted_at    DateTime? @db.Timestamptz()
+
+  institution Institution @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  course      Course      @relation(fields: [course_id], references: [id], onDelete: Cascade)
+  creator     User?       @relation("ModuleCreator", fields: [created_by], references: [id], onDelete: SetNull)
+  lessons     Lesson[]
+  resources   Resource[]
+
+  @@index([course_id])
+  @@index([course_id, position])
+  @@map("modules")
+  @@schema("learning")
+}
+
+model Lesson {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id      String @db.Uuid
+  module_id      String @db.Uuid
+  title         String    @db.VarChar(255)
+  description   String?   @db.Text
+  content_type   String    @default("text") @db.VarChar(50)
+  content       String?   @db.Text
+  content_url    String? @db.VarChar(500)
+  external_url   String? @db.VarChar(500)
+  duration_min   Int?
+  position      Int       @default(0)
+  is_published   Boolean   @default(false)
+  allow_comments Boolean   @default(true)
+  created_by     String? @db.Uuid
+  created_at     DateTime  @default(now()) @db.Timestamptz()
+  updated_at     DateTime  @updatedAt @db.Timestamptz()
+  deleted_at     DateTime? @db.Timestamptz()
+
+  institution   Institution    @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  module        Module         @relation(fields: [module_id], references: [id], onDelete: Cascade)
+  creator       User?          @relation("LessonCreator", fields: [created_by], references: [id], onDelete: SetNull)
+  resources     Resource[]
+  progress      LessonProgress[]
+  quizzes       Quiz[]
+
+  @@index([module_id])
+  @@index([module_id, position])
+  @@map("lessons")
+  @@schema("learning")
+}
+
+model Resource {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id      String @db.Uuid
+  course_id      String? @db.Uuid
+  module_id      String? @db.Uuid
+  lesson_id      String? @db.Uuid
+  file_name      String @db.VarChar(255)
+  original_name  String @db.VarChar(255)
+  file_url       String @db.VarChar(500)
+  file_size      BigInt
+  mime_type      String @db.VarChar(100)
+  checksum      String?   @db.VarChar(64)
+  virus_scanned  Boolean   @default(false)
+  scan_status    String?   @default("pending") @db.VarChar(20)
+  uploaded_by    String @db.Uuid
+  created_at     DateTime  @default(now()) @db.Timestamptz()
+  deleted_at     DateTime? @db.Timestamptz()
+
+  institution Institution @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  course      Course?     @relation(fields: [course_id], references: [id], onDelete: Cascade)
+  module      Module?     @relation(fields: [module_id], references: [id], onDelete: Cascade)
+  lesson      Lesson?     @relation(fields: [lesson_id], references: [id], onDelete: Cascade)
+  uploader    User        @relation("ResourceUploader", fields: [uploaded_by], references: [id], onDelete: Cascade)
+
+  @@index([lesson_id])
+  @@index([course_id])
+  @@index([tenant_id])
+  @@map("resources")
+  @@schema("learning")
+}
+
+model LessonProgress {
+  id             String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id       String @db.Uuid
+  lesson_id       String @db.Uuid
+  student_id      String @db.Uuid
+  status         LessonProgressStatus @default(not_started)
+  progress_pct    Decimal              @default(0.00) @db.Decimal(5, 2)
+  time_spent_sec   Int                  @default(0)
+  completed_at    DateTime? @db.Timestamptz()
+  last_accessed_at DateTime             @default(now()) @db.Timestamptz()
+  created_at      DateTime             @default(now()) @db.Timestamptz()
+  updated_at      DateTime             @updatedAt @db.Timestamptz()
+
+  institution Institution @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  lesson      Lesson      @relation(fields: [lesson_id], references: [id], onDelete: Cascade)
+  student     User        @relation("LessonProgressStudent", fields: [student_id], references: [id], onDelete: Cascade)
+
+  @@unique([lesson_id, student_id], map: "uq_lesson_progress")
+  @@index([student_id])
+  @@index([lesson_id])
+  @@map("lesson_progress")
+  @@schema("learning")
+}
+
+// ============================================================
+// ASSESSMENT SCHEMA
+// ============================================================
+
+model Assignment {
+  id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id       String @db.Uuid
+  course_id       String @db.Uuid
+  title          String           @db.VarChar(255)
+  instructions   String?          @db.Text
+  max_points      Decimal          @default(100) @db.Decimal(8, 2)
+  rubric_id       String? @db.Uuid
+  due_date        DateTime? @db.Timestamptz()
+  allow_late      Boolean          @default(false)
+  late_penalty_pct Decimal          @default(0.00) @db.Decimal(5, 2)
+  status         AssignmentStatus @default(draft)
+  settings       Json             @default("{}")
+  created_by      String @db.Uuid
+  created_at      DateTime         @default(now()) @db.Timestamptz()
+  updated_at      DateTime         @updatedAt @db.Timestamptz()
+  deleted_at      DateTime? @db.Timestamptz()
+
+  institution Institution @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  course      Course      @relation(fields: [course_id], references: [id], onDelete: Cascade)
+  rubric      Rubric?     @relation(fields: [rubric_id], references: [id], onDelete: SetNull)
+  creator     User        @relation("AssignmentCreator", fields: [created_by], references: [id], onDelete: Cascade)
+  submissions Submission[]
+  assignmentSubmissions AssignmentSubmission[]
+
+  @@index([course_id])
+  @@index([due_date])
+  @@index([tenant_id, status])
+  @@map("assignments")
+  @@schema("learning")
+}
+
+model Rubric {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id      String @db.Uuid
+  title         String    @db.VarChar(255)
+  description   String?   @db.Text
+  criteria      Json
+  total_points   Decimal   @default(100) @db.Decimal(8, 2)
+  is_template    Boolean   @default(false)
+  created_by     String @db.Uuid
+  created_at     DateTime  @default(now()) @db.Timestamptz()
+  updated_at     DateTime  @updatedAt @db.Timestamptz()
+  deleted_at     DateTime? @db.Timestamptz()
+
+  institution  Institution  @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  creator      User         @relation("RubricCreator", fields: [created_by], references: [id], onDelete: Cascade)
+  assignments  Assignment[]
+
+  @@index([tenant_id])
+  @@index([is_template])
+  @@map("rubrics")
+  @@schema("assessment")
+}
+
+model Quiz {
+  id                  String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id            String @db.Uuid
+  course_id            String @db.Uuid
+  lesson_id            String? @db.Uuid
+  title               String           @db.VarChar(255)
+  description         String?          @db.Text
+  instructions        String?          @db.Text
+  time_limit_min        Int?
+  max_attempts         Int              @default(1)
+  shuffle_questions    Boolean          @default(false)
+  show_correct_answers  Boolean          @default(false)
+  passing_score        Decimal? @db.Decimal(5, 2)
+  due_date             DateTime? @db.Timestamptz()
+  status              AssignmentStatus @default(draft)
+  created_by           String @db.Uuid
+  created_at           DateTime         @default(now()) @db.Timestamptz()
+  updated_at           DateTime         @updatedAt @db.Timestamptz()
+  deleted_at           DateTime? @db.Timestamptz()
+
+  institution Institution @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  course      Course      @relation(fields: [course_id], references: [id], onDelete: Cascade)
+  lesson      Lesson?     @relation(fields: [lesson_id], references: [id], onDelete: Cascade)
+  creator     User        @relation("QuizCreator", fields: [created_by], references: [id], onDelete: Cascade)
+  questions   Question[]
+  submissions Submission[]
+  attempts    QuizAttempt[]
+
+  @@index([course_id])
+  @@index([lesson_id])
+  @@map("quizzes")
+  @@schema("assessment")
+}
+
+model Question {
+  id            String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id      String @db.Uuid
+  quiz_id        String @db.Uuid
+  type          QuestionType @default(multiple_choice)
+  question      String       @db.Text
+  options       Json?
+  correct_answer String? @db.Text
+  explanation   String?      @db.Text
+  points        Decimal      @default(1) @db.Decimal(6, 2)
+  position      Int          @default(0)
+  media_url      String? @db.VarChar(500)
+  settings      Json         @default("{}")
+  created_by     String @db.Uuid
+  created_at     DateTime     @default(now()) @db.Timestamptz()
+  updated_at     DateTime     @updatedAt @db.Timestamptz()
+  deleted_at     DateTime? @db.Timestamptz()
+
+  institution Institution @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  quiz        Quiz        @relation(fields: [quiz_id], references: [id], onDelete: Cascade)
+  creator     User        @relation("QuestionCreator", fields: [created_by], references: [id], onDelete: Cascade)
+  responses   QuizResponse[]
+
+  @@index([quiz_id])
+  @@index([quiz_id, position])
+  @@map("questions")
+  @@schema("assessment")
+}
+
+model Submission {
+  id            String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id      String @db.Uuid
+  assignment_id  String? @db.Uuid
+  quiz_id        String? @db.Uuid
+  student_id     String @db.Uuid
+  answers       Json?
+  text_content   String? @db.Text
+  files         Json?
+  score         Decimal?         @db.Decimal(8, 2)
+  percentage    Decimal?         @db.Decimal(5, 2)
+  grade_label    String? @db.VarChar(10)
+  feedback      String?          @db.Text
+  rubric_scores  Json?
+  status        SubmissionStatus @default(not_submitted)
+  attempt_number Int              @default(1)
+  submitted_at   DateTime? @db.Timestamptz()
+  graded_by      String? @db.Uuid
+  graded_at      DateTime? @db.Timestamptz()
+  is_late        Boolean          @default(false)
+  created_at     DateTime         @default(now()) @db.Timestamptz()
+  updated_at     DateTime         @updatedAt @db.Timestamptz()
+  deleted_at     DateTime? @db.Timestamptz()
+
+  institution Institution @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  assignment  Assignment? @relation(fields: [assignment_id], references: [id], onDelete: Cascade)
+  quiz        Quiz?       @relation(fields: [quiz_id], references: [id], onDelete: Cascade)
+  student     User        @relation("SubmissionStudent", fields: [student_id], references: [id], onDelete: Cascade)
+  grader      User?       @relation("SubmissionGrader", fields: [graded_by], references: [id], onDelete: SetNull)
+
+  grades Grade[]
+
+  @@index([assignment_id])
+  @@index([quiz_id])
+  @@index([student_id])
+  @@index([status])
+  @@index([tenant_id, created_at])
+  @@map("submissions")
+  @@schema("assessment")
+}
+
+model Grade {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id    String @db.Uuid
+  year_id      String @db.Uuid
+  term_id      String? @db.Uuid
+  class_id     String @db.Uuid
+  stream_id    String? @db.Uuid
+  subject_id   String @db.Uuid
+  student_id   String @db.Uuid
+  course_id    String? @db.Uuid
+  submission_id String? @db.Uuid
+  total_score  Decimal? @db.Decimal(8, 2)
+  max_score    Decimal   @default(100) @db.Decimal(8, 2)
+  percentage  Decimal?  @db.Decimal(5, 2)
+  grade_label  String? @db.VarChar(10)
+  teacher_id   String? @db.Uuid
+  comments    String?   @db.Text
+  is_final     Boolean   @default(false)
+  created_by   String? @db.Uuid
+  created_at   DateTime  @default(now()) @db.Timestamptz()
+  updated_at   DateTime  @updatedAt @db.Timestamptz()
+  deleted_at   DateTime? @db.Timestamptz()
+
+  institution Institution  @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  year        AcademicYear @relation(fields: [year_id], references: [id], onDelete: Cascade)
+  term        Term?        @relation(fields: [term_id], references: [id], onDelete: Cascade)
+  class       Class        @relation(fields: [class_id], references: [id], onDelete: Cascade)
+  stream      Stream?      @relation(fields: [stream_id], references: [id], onDelete: Cascade)
+  subject     Subject      @relation(fields: [subject_id], references: [id], onDelete: Cascade)
+  student     User         @relation("GradeStudent", fields: [student_id], references: [id], onDelete: Cascade)
+  course      Course?      @relation(fields: [course_id], references: [id], onDelete: Cascade)
+  submission  Submission?  @relation(fields: [submission_id], references: [id], onDelete: SetNull)
+  teacher     User?        @relation("GradeTeacher", fields: [teacher_id], references: [id], onDelete: SetNull)
+
+  @@unique([student_id, term_id, subject_id], map: "uq_grades_student_term_subject")
+  @@index([student_id])
+  @@index([class_id])
+  @@index([term_id])
+  @@index([tenant_id])
+  @@map("grades")
+  @@schema("assessment")
+}
+
+// ============================================================
+// ATTENDANCE SCHEMA
+// ============================================================
+
+model Attendance {
+  id         String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id   String @db.Uuid
+  year_id     String @db.Uuid
+  class_id    String @db.Uuid
+  stream_id   String? @db.Uuid
+  student_id  String @db.Uuid
+  date       DateTime         @db.Date
+  status     AttendanceStatus @default(present)
+  marked_by   String @db.Uuid
+  marked_via  String           @default("manual") @db.VarChar(20)
+  remark     String?          @db.VarChar(255)
+  created_at  DateTime         @default(now()) @db.Timestamptz()
+  updated_at  DateTime         @updatedAt @db.Timestamptz()
+
+  institution Institution @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  year        AcademicYear @relation(fields: [year_id], references: [id], onDelete: Cascade)
+  class       Class        @relation(fields: [class_id], references: [id], onDelete: Cascade)
+  stream      Stream?      @relation(fields: [stream_id], references: [id], onDelete: Cascade)
+  student     User         @relation("AttendanceStudent", fields: [student_id], references: [id], onDelete: Cascade)
+  marker      User         @relation("AttendanceMarker", fields: [marked_by], references: [id], onDelete: Cascade)
+
+  @@index([student_id, date])
+  @@index([class_id, date])
+  @@index([tenant_id])
+  @@map("attendance")
+  @@schema("attendance")
+}
+
+model AttendanceSummary {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id         String @db.Uuid
+  year_id           String @db.Uuid
+  term_id           String? @db.Uuid
+  class_id          String @db.Uuid
+  stream_id         String? @db.Uuid
+  student_id        String @db.Uuid
+  total_days        Int       @default(0)
+  present_days      Int       @default(0)
+  absent_days       Int       @default(0)
+  late_days         Int       @default(0)
+  excused_days      Int       @default(0)
+  attendance_pct    Decimal? @db.Decimal(5, 2)
+  last_calculated_at DateTime  @default(now()) @db.Timestamptz()
+  created_at        DateTime  @default(now()) @db.Timestamptz()
+  updated_at        DateTime  @updatedAt @db.Timestamptz()
+
+  institution Institution  @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  year        AcademicYear @relation(fields: [year_id], references: [id], onDelete: Cascade)
+  term        Term?        @relation(fields: [term_id], references: [id], onDelete: Cascade)
+  class       Class        @relation(fields: [class_id], references: [id], onDelete: Cascade)
+  stream      Stream?      @relation(fields: [stream_id], references: [id], onDelete: Cascade)
+  student     User         @relation("AttendanceSummaryStudent", fields: [student_id], references: [id], onDelete: Cascade)
+
+  @@unique([student_id, term_id], map: "uq_attendance_summary")
+  @@index([student_id])
+  @@index([class_id])
+  @@map("attendance_summaries")
+  @@schema("attendance")
+}
+
+// ============================================================
+// COMMUNICATION SCHEMA
+// ============================================================
+
+model Announcement {
+  id            String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id      String @db.Uuid
+  title         String               @db.VarChar(255)
+  content       String               @db.Text
+  audience_type  AnnouncementAudience @default(all)
+  audience_ids   Json                 @default("[]")
+  priority      AnnouncementPriority @default(normal)
+  is_pinned      Boolean              @default(false)
+  published_at   DateTime? @db.Timestamptz()
+  expires_at     DateTime? @db.Timestamptz()
+  created_by     String @db.Uuid
+  created_at     DateTime             @default(now()) @db.Timestamptz()
+  updated_at     DateTime             @updatedAt @db.Timestamptz()
+  deleted_at     DateTime? @db.Timestamptz()
+
+  institution     Institution        @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  creator         User               @relation("AnnouncementCreator", fields: [created_by], references: [id], onDelete: Cascade)
+  announcementReads AnnouncementRead[]
+
+  @@index([tenant_id])
+  @@index([tenant_id, is_pinned])
+  @@index([published_at, expires_at])
+  @@map("announcements")
+  @@schema("communication")
+}
+
+model AnnouncementRead {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id       String @db.Uuid
+  announcement_id String @db.Uuid
+  user_id         String @db.Uuid
+  read_at         DateTime @default(now()) @db.Timestamptz()
+
+  institution  Institution  @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  announcement Announcement @relation(fields: [announcement_id], references: [id], onDelete: Cascade)
+  user         User         @relation("AnnouncementReadUser", fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([announcement_id, user_id], map: "uq_announcement_read")
+  @@index([user_id])
+  @@map("announcement_reads")
+  @@schema("communication")
+}
+
+model Forum {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id        String @db.Uuid
+  course_id        String? @db.Uuid
+  name            String    @db.VarChar(255)
+  description     String?   @db.Text
+  is_public        Boolean   @default(true)
+  allow_anonymous  Boolean   @default(false)
+  created_by       String @db.Uuid
+  created_at       DateTime  @default(now()) @db.Timestamptz()
+  updated_at       DateTime  @updatedAt @db.Timestamptz()
+  deleted_at       DateTime? @db.Timestamptz()
+
+  institution Institution @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  course      Course?     @relation(fields: [course_id], references: [id], onDelete: Cascade)
+  creator     User        @relation("ForumCreator", fields: [created_by], references: [id], onDelete: Cascade)
+  threads     ForumThread[]
+
+  @@index([course_id])
+  @@index([tenant_id])
+  @@map("forums")
+  @@schema("communication")
+}
+
+model ForumThread {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id    String @db.Uuid
+  forum_id     String @db.Uuid
+  title       String    @db.VarChar(255)
+  content     String    @db.Text
+  is_pinned    Boolean   @default(false)
+  is_locked    Boolean   @default(false)
+  view_count   Int       @default(0)
+  created_by   String @db.Uuid
+  created_at   DateTime  @default(now()) @db.Timestamptz()
+  updated_at   DateTime  @updatedAt @db.Timestamptz()
+  deleted_at   DateTime? @db.Timestamptz()
+
+  institution Institution @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  forum       Forum       @relation(fields: [forum_id], references: [id], onDelete: Cascade)
+  creator     User        @relation("ThreadCreator", fields: [created_by], references: [id], onDelete: Cascade)
+  replies     ForumReply[]
+
+  @@index([forum_id])
+  @@index([created_at])
+  @@map("forum_threads")
+  @@schema("communication")
+}
+
+model ForumReply {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id    String @db.Uuid
+  thread_id    String @db.Uuid
+  parent_id    String? @db.Uuid
+  content     String    @db.Text
+  is_solution  Boolean   @default(false)
+  created_by   String @db.Uuid
+  created_at   DateTime  @default(now()) @db.Timestamptz()
+  updated_at   DateTime  @updatedAt @db.Timestamptz()
+  deleted_at   DateTime? @db.Timestamptz()
+
+  institution Institution @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  thread      ForumThread @relation(fields: [thread_id], references: [id], onDelete: Cascade)
+  parent      ForumReply? @relation("ReplyParent", fields: [parent_id], references: [id], onDelete: Cascade)
+  creator     User        @relation("ReplyCreator", fields: [created_by], references: [id], onDelete: Cascade)
+  children    ForumReply[] @relation("ReplyParent")
+
+  @@index([thread_id])
+  @@index([parent_id])
+  @@map("forum_replies")
+  @@schema("communication")
+}
+
+model Message {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id      String @db.Uuid
+  sender_id      String @db.Uuid
+  recipient_id   String? @db.Uuid
+  thread_id      String? @db.Uuid
+  subject       String?   @db.VarChar(255)
+  content       String    @db.Text
+  content_type   String    @default("text") @db.VarChar(20)
+  attachments   Json      @default("[]")
+  is_read        Boolean   @default(false)
+  read_at        DateTime? @db.Timestamptz()
+  created_at     DateTime  @default(now()) @db.Timestamptz()
+  deleted_at     DateTime? @db.Timestamptz()
+
+  institution Institution @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  sender      User        @relation("MessageSender", fields: [sender_id], references: [id], onDelete: Cascade)
+  recipient   User?       @relation("MessageRecipient", fields: [recipient_id], references: [id], onDelete: Cascade)
+
+  @@index([sender_id])
+  @@index([recipient_id])
+  @@index([thread_id])
+  @@index([created_at])
+  @@map("messages")
+  @@schema("communication")
+}
+
+// ============================================================
+// FINANCE SCHEMA
+// ============================================================
+
+model FeeStructure {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id    String @db.Uuid
+  year_id      String @db.Uuid
+  name        String    @db.VarChar(100)
+  description String?   @db.Text
+  class_id     String? @db.Uuid
+  stream_id    String? @db.Uuid
+  amount      Decimal   @db.Decimal(12, 2)
+  currency    String    @default("USD") @db.VarChar(3)
+  frequency   String    @default("one_time") @db.VarChar(20)
+  due_day      Int?
+  is_mandatory Boolean   @default(true)
+  is_active    Boolean   @default(true)
+  created_by   String? @db.Uuid
+  created_at   DateTime  @default(now()) @db.Timestamptz()
+  updated_at   DateTime  @updatedAt @db.Timestamptz()
+  deleted_at   DateTime? @db.Timestamptz()
+
+  institution Institution @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  year        AcademicYear @relation(fields: [year_id], references: [id], onDelete: Cascade)
+  class       Class?      @relation(fields: [class_id], references: [id], onDelete: Cascade)
+  stream      Stream?     @relation(fields: [stream_id], references: [id], onDelete: Cascade)
+  creator     User?       @relation("FeeStructureCreator", fields: [created_by], references: [id], onDelete: SetNull)
+  invoices    Invoice[]
+  feeItems    FeeItem[]
+  feeAssignments FeeAssignment[]
+
+  @@index([tenant_id])
+  @@index([class_id])
+  @@map("fee_structures")
+  @@schema("finance")
+}
+
+model Invoice {
+  id            String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id      String @db.Uuid
+  student_id     String @db.Uuid
+  fee_id         String? @db.Uuid
+  invoice_number String @db.VarChar(100)
+  total_amount   Decimal @db.Decimal(12, 2)
+  paid_amount    Decimal      @default(0) @db.Decimal(12, 2)
+  balance       Decimal      @db.Decimal(12, 2)
+  currency      String       @default("USD") @db.VarChar(3)
+  due_date       DateTime @db.Date
+  status        InvoiceStatus @default(draft)
+  line_items     Json
+  notes         String?      @db.Text
+  sent_at        DateTime? @db.Timestamptz()
+  created_by     String? @db.Uuid
+  created_at     DateTime     @default(now()) @db.Timestamptz()
+  updated_at     DateTime     @updatedAt @db.Timestamptz()
+  deleted_at     DateTime? @db.Timestamptz()
+
+  institution Institution  @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  student     User         @relation("InvoiceStudent", fields: [student_id], references: [id], onDelete: Cascade)
+  fee         FeeStructure? @relation(fields: [fee_id], references: [id], onDelete: SetNull)
+  creator     User?        @relation("InvoiceCreator", fields: [created_by], references: [id], onDelete: SetNull)
+  payments    Payment[]
+
+  @@unique([tenant_id, invoice_number], map: "uq_invoices_number")
+  @@index([student_id])
+  @@index([status])
+  @@index([due_date])
+  @@index([tenant_id])
+  @@map("invoices")
+  @@schema("finance")
+}
+
+model Payment {
+  id               String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id         String @db.Uuid
+  invoice_id        String? @db.Uuid
+  assignment_id     String? @db.Uuid
+  student_id        String @db.Uuid
+  amount           Decimal       @db.Decimal(12, 2)
+  currency         String        @default("USD") @db.VarChar(3)
+  method           PaymentMethod
+  status           PaymentStatus @default(pending)
+  reference        String?       @db.VarChar(255)
+  transaction_id    String? @db.VarChar(255)
+  gateway_response  Json?
+  notes            String?       @db.Text
+  paid_at           DateTime? @db.Timestamptz()
+  created_by        String? @db.Uuid
+  created_at        DateTime      @default(now()) @db.Timestamptz()
+  updated_at        DateTime      @updatedAt @db.Timestamptz()
+  deleted_at        DateTime? @db.Timestamptz()
+
+  institution Institution @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  invoice     Invoice?    @relation(fields: [invoice_id], references: [id], onDelete: SetNull)
+  assignment  FeeAssignment? @relation(fields: [assignment_id], references: [id], onDelete: SetNull)
+  student     User        @relation("PaymentStudent", fields: [student_id], references: [id], onDelete: Cascade)
+  creator     User?       @relation("PaymentRecorder", fields: [created_by], references: [id], onDelete: SetNull)
+
+  @@index([invoice_id])
+  @@index([assignment_id])
+  @@index([student_id])
+  @@index([status])
+  @@index([tenant_id])
+  @@map("payments")
+  @@schema("finance")
+}
+
+// ============================================================
+// AUDIT SCHEMA
+// ============================================================
+
+model ActivityLog {
+  id          BigInt    @id @default(autoincrement())
+  tenant_id    String? @db.Uuid
+  user_id      String? @db.Uuid
+  action      String    @db.VarChar(50)
+  resource    String    @db.VarChar(50)
+  resource_id  String? @db.Uuid
+  details     Json?
+  ip_address   String? @db.Inet
+  user_agent   String? @db.VarChar(500)
+  request_id   String? @db.VarChar(100)
+  created_at   DateTime  @default(now()) @db.Timestamptz()
+
+  institution Institution? @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  user        User?        @relation(fields: [user_id], references: [id], onDelete: SetNull)
+
+  @@index([tenant_id])
+  @@index([user_id])
+  @@index([resource, resource_id])
+  @@index([action])
+  @@map("activity_logs")
+  @@schema("audit")
+}
+
+model AuditTrail {
+  id          BigInt    @id @default(autoincrement())
+  tenant_id    String? @db.Uuid
+  user_id      String? @db.Uuid
+  action      String    @db.VarChar(50)
+  resource    String    @db.VarChar(50)
+  resource_id  String? @db.Uuid
+  old_values   Json?
+  new_values   Json?
+  diff        Json?
+  ip_address   String? @db.Inet
+  user_agent   String? @db.VarChar(500)
+  request_id   String? @db.VarChar(100)
+  created_at   DateTime  @default(now()) @db.Timestamptz()
+
+  institution Institution? @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  user        User?        @relation(fields: [user_id], references: [id], onDelete: SetNull)
+
+  @@index([tenant_id])
+  @@index([user_id])
+  @@index([resource, resource_id])
+  @@map("audit_trails")
+  @@schema("audit")
+}
+
+// ============================================================
+// ROLE-SPECIFIC SCHEMA (core)
+// ============================================================
+
+model Teacher {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id         String    @db.Uuid
+  user_id           String    @unique(map: "uq_teacher_user") @db.Uuid
+  employee_id       String?   @db.VarChar(50)
+  specialization    String?   @db.Text
+  qualification     String?   @db.Text
+  employment_status String    @default("active") @db.VarChar(20)
+  joining_date      DateTime? @db.Date
+  leaving_date      DateTime? @db.Date
+  created_at        DateTime  @default(now()) @db.Timestamptz()
+  updated_at        DateTime  @updatedAt @db.Timestamptz()
+  deleted_at        DateTime? @db.Timestamptz()
+
+  institution Institution   @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  user        User          @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  classes     TeacherClass[]
+  subjects    TeacherSubject[]
+
+  @@index([tenant_id])
+  @@index([user_id])
+  @@map("teachers")
+  @@schema("core")
+}
+
+model Student {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id         String    @db.Uuid
+  user_id           String    @unique(map: "uq_student_user") @db.Uuid
+  admission_number  String    @db.VarChar(50)
+  class_id          String?   @db.Uuid
+  stream_id         String?   @db.Uuid
+  enrollment_status String    @default("active") @db.VarChar(20)
+  roll_number       String?   @db.VarChar(20)
+  created_at        DateTime  @default(now()) @db.Timestamptz()
+  updated_at        DateTime  @updatedAt @db.Timestamptz()
+  deleted_at        DateTime? @db.Timestamptz()
+
+  institution Institution     @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  user        User            @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  class       Class?          @relation(fields: [class_id], references: [id], onDelete: SetNull)
+  stream      Stream?         @relation(fields: [stream_id], references: [id], onDelete: SetNull)
+  parentLinks ParentStudentLink[]
+
+  @@unique([tenant_id, admission_number], map: "uq_student_admission")
+  @@index([tenant_id])
+  @@index([user_id])
+  @@map("students")
+  @@schema("core")
+}
+
+model Parent {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id    String    @db.Uuid
+  user_id      String    @unique(map: "uq_parent_user") @db.Uuid
+  relationship String    @default("guardian") @db.VarChar(50)
+  occupation   String?   @db.VarChar(100)
+  created_at   DateTime  @default(now()) @db.Timestamptz()
+  updated_at   DateTime  @updatedAt @db.Timestamptz()
+  deleted_at   DateTime? @db.Timestamptz()
+
+  institution Institution     @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  user        User            @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  children    ParentStudentLink[]
+
+  @@index([tenant_id])
+  @@index([user_id])
+  @@map("parents")
+  @@schema("core")
+}
+
+model ParentStudentLink {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id  String    @db.Uuid
+  parent_id  String    @db.Uuid
+  student_id String    @db.Uuid
+  created_at DateTime  @default(now()) @db.Timestamptz()
+  deleted_at DateTime? @db.Timestamptz()
+
+  institution Institution @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  parent      Parent      @relation(fields: [parent_id], references: [id], onDelete: Cascade)
+  student     Student     @relation(fields: [student_id], references: [id], onDelete: Cascade)
+
+  @@unique([parent_id, student_id], map: "uq_parent_student")
+  @@index([student_id])
+  @@map("parent_student_links")
+  @@schema("core")
+}
+
+model TeacherClass {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id  String    @db.Uuid
+  teacher_id String    @db.Uuid
+  class_id   String    @db.Uuid
+  created_at DateTime  @default(now()) @db.Timestamptz()
+  deleted_at DateTime? @db.Timestamptz()
+
+  institution Institution @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  teacher     Teacher     @relation(fields: [teacher_id], references: [id], onDelete: Cascade)
+  class       Class       @relation(fields: [class_id], references: [id], onDelete: Cascade)
+
+  @@unique([teacher_id, class_id], map: "uq_teacher_class")
+  @@map("teacher_classes")
+  @@schema("core")
+}
+
+model TeacherSubject {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id  String    @db.Uuid
+  teacher_id String    @db.Uuid
+  subject_id String    @db.Uuid
+  created_at DateTime  @default(now()) @db.Timestamptz()
+  deleted_at DateTime? @db.Timestamptz()
+
+  institution Institution @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  teacher     Teacher     @relation(fields: [teacher_id], references: [id], onDelete: Cascade)
+  subject     Subject     @relation(fields: [subject_id], references: [id], onDelete: Cascade)
+
+  @@unique([teacher_id, subject_id], map: "uq_teacher_subject")
+  @@map("teacher_subjects")
+  @@schema("core")
+}
+
+// ============================================================
+// ASSESSMENT EXTENDED SCHEMA
+// ============================================================
+
+model Exam {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id   String    @db.Uuid
+  year_id     String    @db.Uuid
+  term_id     String?   @db.Uuid
+  exam_type_id String   @db.Uuid
+  name        String    @db.VarChar(255)
+  description String?   @db.Text
+  start_date  DateTime  @db.Date
+  end_date    DateTime  @db.Date
+  status      String    @default("draft") @db.VarChar(20)
+  settings    Json      @default("{}")
+  created_by  String?   @db.Uuid
+  created_at  DateTime  @default(now()) @db.Timestamptz()
+  updated_at  DateTime  @updatedAt @db.Timestamptz()
+  deleted_at  DateTime? @db.Timestamptz()
+
+  institution   Institution    @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  year          AcademicYear   @relation(fields: [year_id], references: [id], onDelete: Cascade)
+  term          Term?          @relation(fields: [term_id], references: [id], onDelete: Cascade)
+  exam_type     ExamType       @relation(fields: [exam_type_id], references: [id], onDelete: Cascade)
+  schedules     ExamSchedule[]
+
+  @@index([tenant_id])
+  @@index([year_id])
+  @@map("exams")
+  @@schema("assessment")
+}
+
+model ExamType {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id   String    @db.Uuid
+  name        String    @db.VarChar(100)
+  code        String?   @db.VarChar(20)
+  description String?   @db.Text
+  weight      Decimal   @default(1.00) @db.Decimal(3, 2)
+  is_active   Boolean   @default(true)
+  created_at  DateTime  @default(now()) @db.Timestamptz()
+  updated_at  DateTime  @updatedAt @db.Timestamptz()
+  deleted_at  DateTime? @db.Timestamptz()
+
+  institution Institution @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  exams       Exam[]
+
+  @@index([tenant_id])
+  @@map("exam_types")
+  @@schema("assessment")
+}
+
+model ExamSchedule {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id   String    @db.Uuid
+  exam_id     String    @db.Uuid
+  class_id    String    @db.Uuid
+  subject_id  String    @db.Uuid
+  room_id     String?   @db.Uuid
+  exam_date   DateTime  @db.Date
+  start_time  String    @db.VarChar(10)
+  end_time    String    @db.VarChar(10)
+  max_marks   Decimal   @default(100) @db.Decimal(8, 2)
+  pass_marks  Decimal?  @db.Decimal(8, 2)
+  instructions String?  @db.Text
+  created_at  DateTime  @default(now()) @db.Timestamptz()
+  updated_at  DateTime  @updatedAt @db.Timestamptz()
+  deleted_at  DateTime? @db.Timestamptz()
+
+  institution Institution @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  exam        Exam        @relation(fields: [exam_id], references: [id], onDelete: Cascade)
+  class       Class       @relation(fields: [class_id], references: [id], onDelete: Cascade)
+  subject     Subject     @relation(fields: [subject_id], references: [id], onDelete: Cascade)
+  results     ExamResult[]
+
+  @@unique([exam_id, class_id, subject_id], map: "uq_exam_schedule")
+  @@index([exam_id])
+  @@index([class_id])
+  @@map("exam_schedules")
+  @@schema("assessment")
+}
+
+model ExamResult {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id   String    @db.Uuid
+  schedule_id String    @db.Uuid
+  student_id  String    @db.Uuid
+  marks       Decimal?  @db.Decimal(8, 2)
+  percentage  Decimal?  @db.Decimal(5, 2)
+  grade_label String?   @db.VarChar(10)
+  remarks     String?   @db.Text
+  status      String    @default("pending") @db.VarChar(20)
+  created_at  DateTime  @default(now()) @db.Timestamptz()
+  updated_at  DateTime  @updatedAt @db.Timestamptz()
+
+  institution Institution  @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  schedule    ExamSchedule @relation(fields: [schedule_id], references: [id], onDelete: Cascade)
+  student     User         @relation(fields: [student_id], references: [id], onDelete: Cascade)
+
+  @@unique([schedule_id, student_id], map: "uq_exam_result")
+  @@index([student_id])
+  @@map("exam_results")
+  @@schema("assessment")
+}
+
+model QuizAttempt {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id       String    @db.Uuid
+  quiz_id         String    @db.Uuid
+  student_id      String    @db.Uuid
+  status          String    @default("in_progress") @db.VarChar(20)
+  started_at      DateTime  @default(now()) @db.Timestamptz()
+  submitted_at    DateTime? @db.Timestamptz()
+  total_score     Decimal?  @db.Decimal(8, 2)
+  max_score       Decimal?  @db.Decimal(8, 2)
+  percentage      Decimal?  @db.Decimal(5, 2)
+  passed          Boolean?
+  time_taken_min  Int?
+  created_at      DateTime  @default(now()) @db.Timestamptz()
+  updated_at      DateTime  @updatedAt @db.Timestamptz()
+
+  institution Institution  @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  quiz        Quiz         @relation(fields: [quiz_id], references: [id], onDelete: Cascade)
+  student     User         @relation(fields: [student_id], references: [id], onDelete: Cascade)
+  responses   QuizResponse[]
+
+  @@index([quiz_id])
+  @@index([student_id])
+  @@map("quiz_attempts")
+  @@schema("assessment")
+}
+
+model QuizResponse {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id    String    @db.Uuid
+  attempt_id   String    @db.Uuid
+  question_id  String    @db.Uuid
+  answer       String    @db.Text
+  is_correct   Boolean   @default(false)
+  score        Decimal   @default(0) @db.Decimal(8, 2)
+  created_at   DateTime  @default(now()) @db.Timestamptz()
+
+  institution Institution @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  attempt     QuizAttempt @relation(fields: [attempt_id], references: [id], onDelete: Cascade)
+  question    Question    @relation(fields: [question_id], references: [id], onDelete: Cascade)
+
+  @@unique([attempt_id, question_id], map: "uq_quiz_response")
+  @@map("quiz_responses")
+  @@schema("assessment")
+}
+
+model GradingScale {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id    String    @db.Uuid
+  name         String    @db.VarChar(100)
+  description  String?   @db.Text
+  is_default   Boolean   @default(false)
+  created_by   String?   @db.Uuid
+  created_at   DateTime  @default(now()) @db.Timestamptz()
+  updated_at   DateTime  @updatedAt @db.Timestamptz()
+  deleted_at   DateTime? @db.Timestamptz()
+
+  institution Institution @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  levels      GradingLevel[]
+
+  @@index([tenant_id])
+  @@map("grading_scales")
+  @@schema("assessment")
+}
+
+model GradingLevel {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  scale_id     String    @db.Uuid
+  name         String    @db.VarChar(20)
+  min_score    Decimal   @db.Decimal(5, 2)
+  max_score    Decimal   @db.Decimal(5, 2)
+  grade_point  Decimal?  @db.Decimal(3, 2)
+  color        String?   @db.VarChar(7)
+  description  String?   @db.Text
+
+  scale GradingScale @relation(fields: [scale_id], references: [id], onDelete: Cascade)
+
+  @@index([scale_id])
+  @@map("grading_levels")
+  @@schema("assessment")
+}
+
+model AssignmentSubmission {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id     String    @db.Uuid
+  assignment_id String    @db.Uuid
+  student_id    String    @db.Uuid
+  content       String?   @db.Text
+  file_url      String?   @db.VarChar(500)
+  file_name     String?   @db.VarChar(255)
+  marks         Decimal?  @db.Decimal(8, 2)
+  feedback      String?   @db.Text
+  status        String    @default("submitted") @db.VarChar(20)
+  submitted_at  DateTime  @default(now()) @db.Timestamptz()
+  graded_at     DateTime? @db.Timestamptz()
+  graded_by     String?   @db.Uuid
+  is_late       Boolean   @default(false)
+  created_at    DateTime  @default(now()) @db.Timestamptz()
+  updated_at    DateTime  @updatedAt @db.Timestamptz()
+  deleted_at    DateTime? @db.Timestamptz()
+
+  institution Institution @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  assignment  Assignment  @relation(fields: [assignment_id], references: [id], onDelete: Cascade)
+  student     User        @relation(fields: [student_id], references: [id], onDelete: Cascade)
+
+  @@unique([assignment_id, student_id], map: "uq_assignment_submission")
+  @@index([student_id])
+  @@map("assignment_submissions")
+  @@schema("assessment")
+}
+
+// ============================================================
+// ATTENDANCE EXTENDED SCHEMA
+// ============================================================
+
+model AttendanceSession {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id    String    @db.Uuid
+  class_id     String    @db.Uuid
+  stream_id    String?   @db.Uuid
+  subject_id   String?   @db.Uuid
+  teacher_id   String    @db.Uuid
+  date         DateTime  @db.Date
+  session_type String    @default("daily") @db.VarChar(20)
+  start_time   String?   @db.VarChar(10)
+  end_time     String?   @db.VarChar(10)
+  status       String    @default("open") @db.VarChar(20)
+  closed_at    DateTime? @db.Timestamptz()
+  created_by   String?   @db.Uuid
+  created_at   DateTime  @default(now()) @db.Timestamptz()
+  updated_at   DateTime  @updatedAt @db.Timestamptz()
+  deleted_at   DateTime? @db.Timestamptz()
+
+  institution Institution       @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  class       Class             @relation(fields: [class_id], references: [id], onDelete: Cascade)
+  stream      Stream?           @relation(fields: [stream_id], references: [id], onDelete: Cascade)
+  subject     Subject?          @relation(fields: [subject_id], references: [id], onDelete: Cascade)
+  teacher     User              @relation(fields: [teacher_id], references: [id], onDelete: Cascade)
+  records     AttendanceRecord[]
+
+  @@index([tenant_id])
+  @@index([class_id, date])
+  @@map("attendance_sessions")
+  @@schema("attendance")
+}
+
+model AttendanceRecord {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id   String    @db.Uuid
+  session_id  String    @db.Uuid
+  student_id  String    @db.Uuid
+  status      String    @default("present") @db.VarChar(20)
+  remarks     String?   @db.VarChar(255)
+  marked_by   String    @db.Uuid
+  marked_at   DateTime  @default(now()) @db.Timestamptz()
+  created_at  DateTime  @default(now()) @db.Timestamptz()
+  updated_at  DateTime  @updatedAt @db.Timestamptz()
+  deleted_at  DateTime? @db.Timestamptz()
+
+  institution Institution       @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  session     AttendanceSession @relation(fields: [session_id], references: [id], onDelete: Cascade)
+  student     User              @relation(fields: [student_id], references: [id], onDelete: Cascade)
+
+  @@unique([session_id, student_id], map: "uq_attendance_record")
+  @@index([student_id])
+  @@map("attendance_records")
+  @@schema("attendance")
+}
+
+// ============================================================
+// FINANCE EXTENDED SCHEMA
+// ============================================================
+
+model FeeItem {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id     String    @db.Uuid
+  structure_id  String    @db.Uuid
+  name          String    @db.VarChar(100)
+  description   String?   @db.Text
+  amount        Decimal   @db.Decimal(12, 2)
+  is_mandatory  Boolean   @default(true)
+  frequency     String    @default("one_time") @db.VarChar(20)
+  created_at    DateTime  @default(now()) @db.Timestamptz()
+  updated_at    DateTime  @updatedAt @db.Timestamptz()
+  deleted_at    DateTime? @db.Timestamptz()
+
+  institution Institution  @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  structure   FeeStructure @relation(fields: [structure_id], references: [id], onDelete: Cascade)
+  feeAssignmentItems FeeAssignmentItem[]
+
+  @@index([structure_id])
+  @@map("fee_items")
+  @@schema("finance")
+}
+
+model FeeAssignment {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id     String    @db.Uuid
+  structure_id  String    @db.Uuid
+  student_id    String    @db.Uuid
+  total_amount  Decimal   @db.Decimal(12, 2)
+  paid_amount   Decimal   @default(0) @db.Decimal(12, 2)
+  status        String    @default("unpaid") @db.VarChar(20)
+  due_date      DateTime? @db.Date
+  paid_at       DateTime? @db.Timestamptz()
+  notes         String?   @db.Text
+  created_by    String?   @db.Uuid
+  created_at    DateTime  @default(now()) @db.Timestamptz()
+  updated_at    DateTime  @updatedAt @db.Timestamptz()
+  deleted_at    DateTime? @db.Timestamptz()
+
+  institution Institution       @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  structure   FeeStructure      @relation(fields: [structure_id], references: [id], onDelete: Cascade)
+  student     User              @relation(fields: [student_id], references: [id], onDelete: Cascade)
+  items       FeeAssignmentItem[]
+  payments    Payment[]
+
+  @@index([structure_id])
+  @@index([student_id])
+  @@map("fee_assignments")
+  @@schema("finance")
+}
+
+model FeeAssignmentItem {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  assignment_id String    @db.Uuid
+  item_id       String    @db.Uuid
+  amount        Decimal   @db.Decimal(12, 2)
+  discount      Decimal   @default(0) @db.Decimal(12, 2)
+
+  assignment FeeAssignment @relation(fields: [assignment_id], references: [id], onDelete: Cascade)
+  fee_item   FeeItem       @relation(fields: [item_id], references: [id], onDelete: Cascade)
+
+  @@unique([assignment_id, item_id], map: "uq_fee_assignment_item")
+  @@map("fee_assignment_items")
+  @@schema("finance")
+}
+
+// ============================================================
+// COMMUNICATION EXTENDED SCHEMA
+// ============================================================
+
+model Discussion {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id   String    @db.Uuid
+  course_id   String?   @db.Uuid
+  class_id    String?   @db.Uuid
+  title       String    @db.VarChar(255)
+  content     String    @db.Text
+  is_pinned   Boolean   @default(false)
+  created_by  String    @db.Uuid
+  created_at  DateTime  @default(now()) @db.Timestamptz()
+  updated_at  DateTime  @updatedAt @db.Timestamptz()
+  deleted_at  DateTime? @db.Timestamptz()
+
+  institution Institution     @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  course      Course?         @relation(fields: [course_id], references: [id], onDelete: Cascade)
+  class       Class?          @relation(fields: [class_id], references: [id], onDelete: Cascade)
+  creator     User            @relation(fields: [created_by], references: [id], onDelete: Cascade)
+  replies     DiscussionReply[]
+
+  @@index([tenant_id])
+  @@index([course_id])
+  @@map("discussions")
+  @@schema("communication")
+}
+
+model DiscussionReply {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id   String    @db.Uuid
+  discussion_id String  @db.Uuid
+  parent_reply_id String? @db.Uuid
+  content     String    @db.Text
+  author_id   String    @db.Uuid
+  created_at  DateTime  @default(now()) @db.Timestamptz()
+  updated_at  DateTime  @updatedAt @db.Timestamptz()
+  deleted_at  DateTime? @db.Timestamptz()
+
+  institution   Institution     @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  discussion    Discussion      @relation(fields: [discussion_id], references: [id], onDelete: Cascade)
+  parent        DiscussionReply? @relation("ReplyParent", fields: [parent_reply_id], references: [id], onDelete: Cascade)
+  children      DiscussionReply[] @relation("ReplyParent")
+  author        User            @relation(fields: [author_id], references: [id], onDelete: Cascade)
+
+  @@index([discussion_id])
+  @@index([parent_reply_id])
+  @@map("discussion_replies")
+  @@schema("communication")
+}
